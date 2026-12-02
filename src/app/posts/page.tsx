@@ -13,7 +13,7 @@ const Page = async () => {
       </div>
       {/* posts */}
       <FadeInUp>
-        <div className="grid grid-cols-1 gap-5">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
           {posts.map((post) => (
             <Link
               key={post.slug}

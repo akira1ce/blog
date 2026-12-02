@@ -15,7 +15,7 @@ export const PostCard = ({ post, className, style, ...restProps }: PostCardProps
   return (
     <BaseCard accentColor={accent} className={className} style={style} {...restProps}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-fore line-clamp-2 text-lg leading-snug font-semibold tracking-tight text-balance">
+        <h3 className="text-fore line-clamp-1 text-lg leading-snug font-semibold tracking-tight text-balance">
           {post.title}
         </h3>
         <ArrowUpRight
@@ -31,7 +31,7 @@ export const PostCard = ({ post, className, style, ...restProps }: PostCardProps
       </div>
 
       {post.summary ? (
-        <p className="text-fore/70 line-clamp-2 text-sm leading-relaxed text-pretty">
+        <p className="text-fore/70 line-clamp-1 text-sm leading-relaxed text-pretty">
           {post.summary}
         </p>
       ) : null}

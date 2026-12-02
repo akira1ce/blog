@@ -32,7 +32,7 @@ export default async function Page({ params }: Props) {
         <div className="bg-accent-amber mx-auto h-0.5 w-16" />
       </div>
       <FadeInUp>
-        <div className="grid grid-cols-1 gap-5">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
           {posts.map((post) => (
             <Link
               key={post.slug}
