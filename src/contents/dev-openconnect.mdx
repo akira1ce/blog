@@ -1,0 +1,52 @@
+---
+title: macOS 上用 Homebrew 安装 OpenConnect 并连接 VPN
+category:
+  - DevTools
+slug: dev-openconnect
+summary: 用 Homebrew 安装 OpenConnect、核对证书指纹，并处理 VPN 连接卡住时的 DNS 问题。
+createdTime: '2026-12-02 11:07:34'
+updatedTime: '2026-12-02 11:07:34'
+---
+
+## 安装 OpenConnect
+
+在 macOS 终端运行（[Homebrew 软件包页面](https://formulae.brew.sh/formula/openconnect)）：
+
+```bash
+brew install openconnect
+```
+
+## 首次连接：核对证书指纹
+
+```bash
+sudo openconnect "vpn-dev.eccom.com.cn:3339"
+```
+
+如果 OpenConnect 提示证书验证失败，终端会给出一个可用于 `--servercert` 的指纹，形如 `pin-sha256:...`。这不是密钥。先跟 VPN 管理员核对，确认一致后再填入脚本，不要直接接受未核对的指纹。如果连接时没有证书报错，可以继续使用默认验证，删掉脚本里的 `--servercert`，并同时去掉上一行末尾的反斜杠。
+
+## 用脚本连接
+
+脚本会先清除 Wi-Fi 的手动 DNS 设置，恢复自动获取。如果你需要保留自定义 DNS，先记下原来的地址，断开 VPN 后再改回去。
+
+保存为 `connect-vpn.zsh`，替换用户名和证书指纹，再运行 `zsh connect-vpn.zsh`。VPN 密码在运行时输入，不会写进脚本。连接成功后保持终端打开，按 `Ctrl+C` 断开。
+
+```zsh title="connect-vpn.zsh"
+#!/bin/zsh
+
+echo "🔗 正在准备连接 VPN…"
+sudo networksetup -setdnsservers Wi-Fi Empty || exit 1
+
+read -rs 'password?VPN 密码：' || exit 1
+echo
+
+sudo openconnect "vpn-dev.eccom.com.cn:3339" \
+  --user="user-name" \
+  --servercert="pin-sha256:替换成已核对的指纹" \
+  --passwd-on-stdin <<< "$password"
+```
+
+## 连不上或卡住：先重置 DNS
+
+DNS 是遇到这种情况时最值得先排查的一项。打开 **系统设置 → 网络 → Wi-Fi → 详情 → DNS**，移除手动添加的 DNS 服务器，点「好」，再试一次。也可以直接运行脚本里的 `sudo networksetup -setdnsservers Wi-Fi Empty`。
+
+如果界面里清不掉手动设置，可以临时填 `0.0.0.0` 并保存，再回来删掉它，恢复自动获取。`0.0.0.0` 不是可用的 DNS 服务器，不要留作常驻配置。
