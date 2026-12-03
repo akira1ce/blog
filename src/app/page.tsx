@@ -1,25 +1,12 @@
-import { DuckHero } from '@/app/components/duck-hero';
-import { FadeInUp } from '@/components/fade-in-up';
+import { PixelPool } from '@/app/components/pixel-pool';
 
 const Page = async () => {
   const items = ['Web Developer', 'Lifelong Learner', 'CS Enthusiast'];
 
   return (
-    <div className="mx-auto flex min-h-[80vh] w-full max-w-4xl flex-col items-center justify-center gap-6 py-12">
-      <DuckHero />
-
-      <FadeInUp delay={0.2}>
-        <div className="flex flex-wrap items-center justify-center gap-2 text-sm md:text-base">
-          {items.map((item, index) => (
-            <span key={item} className="flex items-center gap-2">
-              <span className="text-fore/70 hover:text-fore transition-colors duration-200">
-                {item}
-              </span>
-              {index < items.length - 1 && <span className="text-fore/30 text-xs">•</span>}
-            </span>
-          ))}
-        </div>
-      </FadeInUp>
+    <div className="mx-auto flex w-full max-w-[94rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5 md:py-8">
+      <PixelPool />
+      <p className="text-fore/65 ml-auto text-right text-sm">{items.join(' · ')}</p>
     </div>
   );
 };
