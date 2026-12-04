@@ -34,6 +34,33 @@ const PATROL = [
 ];
 
 const RIM = 6;
+const DIVE_SEEN = 'pixel-pool-dive-seen';
+const TAKEOFF = 0.43;
+const IMPACT = 0.94;
+const SURFACE = 1.05;
+const DIVE_END = 1.28;
+
+function divingBoard(
+  context: CanvasRenderingContext2D,
+  tip: number,
+  height: number,
+  bend: number,
+  night: boolean,
+) {
+  context.fillStyle = '#102d4540';
+  context.fillRect(RIM, height + 6, tip - RIM + 4, 4);
+  context.fillStyle = night ? '#455762' : '#6d8d8d';
+  context.fillRect(RIM, height - 2, 7, 10);
+  for (let section = 0; section < 5; section += 1) {
+    const left = RIM + Math.round(((tip - RIM) * section) / 5);
+    const right = RIM + Math.round(((tip - RIM) * (section + 1)) / 5);
+    const top = height + Math.round(bend * ((section + 1) / 5) ** 2);
+    context.fillStyle = night ? '#4e6575' : '#739998';
+    context.fillRect(left, top, right - left, 5);
+    context.fillStyle = night ? '#7f939d' : '#b4ccc4';
+    context.fillRect(left, top, right - left, 2);
+  }
+}
 
 function sunbeam(row: number, width: number, height: number) {
   return RIM + (row - RIM) * (width > height ? 1.03 : 0.48) - width * 0.12;
@@ -208,6 +235,7 @@ export function PixelPool() {
     time: 0,
     turned: -1,
     speed: 0,
+    diving: null as boolean | null,
     waypoint: 0,
     rest: 0,
     lastWake: 0,
@@ -230,10 +258,23 @@ export function PixelPool() {
 
     const state = pool.current;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (state.diving === null) {
+      state.diving = false;
+      try {
+        const seen = sessionStorage.getItem(DIVE_SEEN);
+        if (!seen) sessionStorage.setItem(DIVE_SEEN, '1');
+        state.diving = !seen && !motion.matches;
+      } catch {
+        state.diving = false;
+      }
+    }
     const root = document.documentElement;
     let night = root.classList.contains('dark');
     let lamp: Lamp | null = null;
     let sprite = 35;
+    let boardTip = 0;
+    let boardY = 0;
+    const landing = { x: 0.3, y: 0.38 };
     let aim: (Point & { until: number }) | null = null;
     let frame = 0;
     let last = 0;
@@ -242,8 +283,30 @@ export function PixelPool() {
       const { width, height } = water;
       const waterRight = width - RIM;
       const waterBottom = height - RIM;
-      const x = state.x * width;
-      const y = state.y * height;
+      const diving = state.diving;
+      const airborne = diving && state.time < IMPACT;
+      const flight = Math.max(0, Math.min(1, (state.time - TAKEOFF) / (IMPACT - TAKEOFF)));
+      const rise = diving ? Math.max(0, (state.time - SURFACE) / (DIVE_END - SURFACE)) : 0;
+      const bend =
+        airborne && state.time > 0.16 && state.time < TAKEOFF
+          ? Math.sin(((state.time - 0.16) / (TAKEOFF - 0.16)) * Math.PI) * sprite * 0.12
+          : 0;
+      const launchX = boardTip - sprite * 0.25;
+      const launchY = boardY - sprite * 0.24;
+      const x = airborne
+        ? launchX + (landing.x * width - launchX) * flight
+        : diving
+          ? landing.x * width + sprite * 0.18 * rise
+          : state.x * width;
+      const y = airborne
+        ? launchY +
+          (landing.y * height - sprite * 0.19 - launchY) * flight -
+          Math.sin(flight * Math.PI) * sprite * 0.78 +
+          bend
+        : diving
+          ? landing.y * height + sprite * 0.24 * (1 - rise)
+          : state.y * height;
+      const pitch = airborne ? 73 * flight ** 3 - 21 * Math.sin(flight * Math.PI) + bend : 0;
       const ripples = motion.matches
         ? []
         : state.ripples.map((ripple) => {
@@ -307,27 +370,42 @@ export function PixelPool() {
         context.stroke();
       }
       context.globalAlpha = 1;
-      context.fillStyle = '#12354e64';
-      context.beginPath();
-      context.ellipse(
-        Math.round(x),
-        Math.round(y + sprite * 0.22),
-        sprite * 0.45,
-        sprite * 0.11,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      context.fill();
-      context.strokeStyle = night ? '#a8bfd554' : '#a4dfd364';
-      context.beginPath();
-      context.ellipse(x, y + sprite * 0.18, sprite * 0.49, sprite * 0.105, 0, 0.22, 2.9);
-      context.stroke();
+      if (!diving || rise > 0) {
+        context.fillStyle = '#12354e64';
+        context.beginPath();
+        context.ellipse(
+          Math.round(x),
+          Math.round(y + sprite * 0.22),
+          sprite * 0.45,
+          sprite * 0.11,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        context.fill();
+        context.strokeStyle = night ? '#a8bfd554' : '#a4dfd364';
+        context.beginPath();
+        context.ellipse(x, y + sprite * 0.18, sprite * 0.49, sprite * 0.105, 0, 0.22, 2.9);
+        context.stroke();
+      }
+      divingBoard(context, boardTip, boardY, bend, night);
+      if (diving && !airborne) {
+        const progress = (state.time - IMPACT) / (DIVE_END - IMPACT);
+        context.fillStyle = night ? '#abc8de' : '#dbfaf0';
+        context.globalAlpha = 1 - progress;
+        for (let drop = -4; drop <= 4; drop += 1) {
+          const dropX = landing.x * width + drop * (1 + progress * 8);
+          const dropY =
+            landing.y * height - Math.sin(progress * Math.PI) * (23 - Math.abs(drop) * 3);
+          context.fillRect(Math.round(dropX), Math.round(dropY), 2, drop % 2 ? 2 : 3);
+        }
+      }
       context.restore();
 
       const scaleX = water.clientWidth / width;
       const scaleY = water.clientHeight / height;
-      const stroke = motion.matches ? 0 : Math.floor(state.time * (state.speed > 8 ? 8 : 3)) % 4;
+      const stroke =
+        motion.matches || diving ? 0 : Math.floor(state.time * (state.speed > 8 ? 8 : 3)) % 4;
       const turn = motion.matches ? 1 : Math.min(1, (state.time - state.turned) * 4.5);
       const bob = stroke === 1 || stroke === 2 ? 1 : 0;
       face.setAttribute('transform', `translate(${-Math.round(3 * (1 - turn))} ${-bob})`);
@@ -341,8 +419,9 @@ export function PixelPool() {
         shine.setAttribute('opacity', light > 0.08 && light < 0.4 ? (bob ? '0.86' : '1') : '0.32');
       }
       duck.style.width = `${sprite * scaleX}px`;
-      duck.style.visibility = 'visible';
-      duck.style.transform = `translate(${Math.round((x - sprite / 2) * scaleX)}px, ${Math.round((y - sprite * 0.48 + bob) * scaleY)}px) scaleX(${state.facing * (0.86 + turn * 0.14)})`;
+      duck.style.visibility = diving && !airborne && !rise ? 'hidden' : 'visible';
+      duck.style.clipPath = diving && !airborne ? `inset(0 0 ${(1 - rise) * 78}% 0)` : '';
+      duck.style.transform = `translate(${Math.round((x - sprite / 2) * scaleX)}px, ${Math.round((y - sprite * 0.48 + bob) * scaleY)}px) rotate(${pitch}deg) scaleX(${state.facing * (0.86 + turn * 0.14)})`;
     };
 
     const paintFloor = () => {
@@ -366,6 +445,10 @@ export function PixelPool() {
       water.width = floor.width = Math.max(1, Math.round(water.clientWidth / pixel));
       water.height = floor.height = Math.max(1, Math.round(water.clientHeight / pixel));
       sprite = Math.min(53, Math.max(37, Math.round(water.width * 0.17)));
+      boardTip = Math.round(Math.min(water.width * 0.24, RIM + sprite * 1.25));
+      boardY = Math.round(water.height * 0.31);
+      landing.x = Math.max(0.3, (boardTip + sprite * 0.7) / water.width);
+      landing.y = water.width > water.height ? 0.38 : 0.42;
       paintFloor();
     };
 
@@ -374,6 +457,19 @@ export function PixelPool() {
       last = now;
       state.time += step;
       const { width, height } = water;
+      if (state.diving) {
+        if (state.time >= IMPACT && state.time - step < IMPACT) {
+          state.x = landing.x + (sprite * 0.18) / width;
+          state.y = landing.y;
+          state.ripples.push({ ...landing, born: state.time, wake: false });
+        }
+        if (state.time < DIVE_END) {
+          draw();
+          frame = requestAnimationFrame(tick);
+          return;
+        }
+        state.diving = false;
+      }
       const target = aim && aim.until > state.time ? aim : null;
       const goal = target ?? PATROL[state.waypoint];
       const margin = RIM + sprite * 0.52;
@@ -445,6 +541,7 @@ export function PixelPool() {
     const splash = (event: MouseEvent) => {
       const target = event.detail === 0 ? { x: 0.5, y: 0.54 } : point(event);
       if (!inWater(target)) return;
+      state.diving = false;
       const ripple = { ...target, born: state.time, wake: false };
       state.ripples = [...state.ripples.slice(-8), ripple];
       const mouse =
@@ -456,6 +553,7 @@ export function PixelPool() {
     const sync = () => {
       cancelAnimationFrame(frame);
       last = 0;
+      if (motion.matches) state.diving = false;
       draw();
       if (!paused && !motion.matches) frame = requestAnimationFrame(tick);
     };
