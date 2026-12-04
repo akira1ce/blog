@@ -33,25 +33,35 @@ const PATROL = [
   { x: 0.68, y: 0.32 },
 ];
 
-function sunbeam(row: number, width: number, height: number, edge: Point) {
-  return edge.x + (row - edge.y) * (width > height ? 1.03 : 0.48) - width * 0.12;
+const RIM = 6;
+
+function sunbeam(row: number, width: number, height: number) {
+  return RIM + (row - RIM) * (width > height ? 1.03 : 0.48) - width * 0.12;
 }
 
 function poolFloor(
   context: CanvasRenderingContext2D,
   width: number,
   height: number,
-  edge: Point,
   lamp: Lamp | null,
 ) {
-  const { x: left, y: top } = edge;
+  const innerWidth = width - RIM * 2;
+  const innerHeight = height - RIM * 2;
+  context.fillStyle = lamp ? '#252d3b' : '#ede9e1';
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = lamp ? '#364556' : '#a5b8b8';
+  context.fillRect(RIM - 1, RIM - 1, innerWidth + 2, innerHeight + 2);
+  context.save();
+  context.beginPath();
+  context.rect(RIM, RIM, innerWidth, innerHeight);
+  context.clip();
   const tile = width > height ? 20 : 17;
-  const depth = context.createLinearGradient(left, top, width * 0.82, height);
+  const depth = context.createLinearGradient(RIM, RIM, width * 0.82, height);
   depth.addColorStop(0, lamp ? '#294154' : '#509c9f');
   depth.addColorStop(0.48, lamp ? '#1d344b' : '#327f8e');
   depth.addColorStop(1, lamp ? '#142438' : '#215167');
   context.fillStyle = depth;
-  context.fillRect(0, 0, width, height);
+  context.fillRect(RIM, RIM, innerWidth, innerHeight);
 
   if (lamp) {
     const glow = context.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, lamp.radius);
@@ -60,11 +70,11 @@ function poolFloor(
     glow.addColorStop(0.55, '#ac9b6c3a');
     glow.addColorStop(1, '#ac9b6c00');
     context.fillStyle = glow;
-    context.fillRect(left, top, width - left, height - top);
+    context.fillRect(RIM, RIM, innerWidth, innerHeight);
   } else {
-    for (let row = top; row < height; row += 2) {
-      const light = Math.round(sunbeam(row, width, height, edge));
-      context.globalAlpha = Math.max(0, 0.59 - (row - top) / (height * 1.32));
+    for (let row = RIM; row < height - RIM; row += 2) {
+      const light = Math.round(sunbeam(row, width, height));
+      context.globalAlpha = Math.max(0, 0.59 - (row - RIM) / (height * 1.32));
       context.fillStyle = '#9de0b22c';
       context.fillRect(light, row, Math.round(width * 0.47), 2);
       context.fillStyle = '#d4ecae32';
@@ -75,10 +85,10 @@ function poolFloor(
     context.globalAlpha = 1;
   }
 
-  for (let row = 0; top + row * tile < height; row += 1) {
-    for (let column = 0; left + column * tile < width; column += 1) {
-      const x = left + column * tile;
-      const y = top + row * tile;
+  for (let row = 0; row * tile < innerHeight; row += 1) {
+    for (let column = 0; column * tile < innerWidth; column += 1) {
+      const x = RIM + column * tile;
+      const y = RIM + row * tile;
       const grain = (row * 47 + column * 83) % 29;
       if (grain < 8) {
         context.fillStyle = grain < 5 ? '#b3e6c80b' : '#10294f12';
@@ -95,12 +105,12 @@ function poolFloor(
   }
 
   for (let patch = 0; patch < 19; patch += 1) {
-    const y = top + Math.round((height - top) * (0.15 + ((patch * 29) % 73) / 100));
+    const y = RIM + Math.round(innerHeight * (0.15 + ((patch * 29) % 73) / 100));
     const x = lamp
-      ? left + 5 + Math.round((width - left) * (((patch * 17) % 86) / 100))
+      ? RIM + 5 + Math.round(innerWidth * (((patch * 17) % 86) / 100))
       : Math.max(
-          left + 4,
-          Math.round(sunbeam(y, width, height, edge) + width * (0.05 + ((patch * 17) % 37) / 100)),
+          RIM + 4,
+          Math.round(sunbeam(y, width, height) + width * (0.05 + ((patch * 17) % 37) / 100)),
         );
     const nearLamp = lamp && Math.hypot(x - lamp.x, y - lamp.y) < lamp.radius * 0.72;
     const length = 6 + ((patch * 11) % 13);
@@ -116,65 +126,38 @@ function poolFloor(
     }
   }
 
-  context.fillStyle = '#173c5759';
-  context.fillRect(left, top, width - left, 8);
-  context.fillRect(left, top + 8, 8, height - top - 8);
-  context.fillStyle = '#1236522f';
-  context.fillRect(left + 8, top + 8, width - left - 8, 6);
-  context.fillRect(left + 8, top + 14, 6, height - top - 14);
-
   const stairs = Math.min(Math.round(width * 0.21), 136);
   const treads = lamp
     ? ['#747468', '#596567', '#465b64', '#3c515d']
     : ['#add1c1', '#87bdb8', '#69a6ab', '#54929f'];
   for (let step = 4; step > 0; step -= 1) {
     const tread = stairs - step * 3;
-    const nose = top + step * 7;
+    const nose = RIM + step * 7;
     context.fillStyle = treads[step - 1];
-    context.fillRect(left, top, tread, step * 7);
+    context.fillRect(RIM, RIM, tread, step * 7);
     context.fillStyle = lamp ? '#d7bd8f66' : '#d9edd47a';
-    context.fillRect(left, nose - 3, tread, 1);
+    context.fillRect(RIM, nose - 3, tread, 1);
     context.fillStyle = '#224d686e';
-    context.fillRect(left + 2, nose - 1, tread, 2);
+    context.fillRect(RIM + 2, nose - 1, tread, 2);
   }
 
-  context.fillStyle = lamp ? '#1a2635' : '#809da2';
-  context.fillRect(0, 0, width, top + 2);
-  context.fillRect(0, 0, left + 2, height);
-  context.fillStyle = lamp ? '#293344' : '#ddd5c7';
-  context.fillRect(0, 0, width, top - 4);
-  context.fillRect(0, 0, left - 4, height);
-  context.fillStyle = lamp ? '#222a39' : '#f4efe6';
-  context.fillRect(0, 0, width, top - 8);
-  context.fillRect(0, 0, left - 8, height);
-  context.fillStyle = lamp ? '#3d4858' : '#fffcf5';
-  context.fillRect(0, top - 8, width, 1);
-  context.fillRect(left - 8, top - 8, 1, height);
-  for (let line = left + 8; line < width; line += 26) {
-    context.fillStyle = lamp ? '#11182775' : '#ad9d8850';
-    context.fillRect(line, 0, 1, top - 8);
-    context.fillStyle = lamp ? '#66738946' : '#fffdf78c';
-    context.fillRect(line + 1, 0, 1, top - 8);
-    context.fillRect(line + 6, 4 + (line % 5), 4, 1);
-  }
-  for (let line = top + 8; line < height; line += 26) {
-    context.fillStyle = lamp ? '#11182775' : '#ad9d8850';
-    context.fillRect(0, line, left - 8, 1);
-    context.fillStyle = lamp ? '#66738946' : '#fffdf78c';
-    context.fillRect(0, line + 1, left - 8, 1);
-  }
+  context.strokeStyle = lamp ? '#111c3166' : '#173c5740';
+  context.strokeRect(RIM + 0.5, RIM + 0.5, innerWidth - 1, innerHeight - 1);
+  context.restore();
 
   if (lamp) {
+    context.fillStyle = '#d7ae7666';
+    context.fillRect(lamp.x - 13, RIM - 1, 26, 1);
     context.fillStyle = '#172232';
-    context.fillRect(lamp.x - 9, top, 18, 7);
+    context.fillRect(lamp.x - 9, RIM, 18, 7);
     context.fillStyle = '#ad785b';
-    context.fillRect(lamp.x - 7, top + 2, 14, 4);
+    context.fillRect(lamp.x - 7, RIM + 2, 14, 4);
     context.fillStyle = '#ffe3aa';
-    context.fillRect(lamp.x - 5, top + 3, 10, 2);
+    context.fillRect(lamp.x - 5, RIM + 3, 10, 2);
     context.fillStyle = '#f7c28c48';
-    context.fillRect(lamp.x - 9, top + 10, 18, 1);
-    context.fillRect(lamp.x - 14, top + 14, 10, 1);
-    context.fillRect(lamp.x + 6, top + 17, 11, 1);
+    context.fillRect(lamp.x - 9, RIM + 10, 18, 1);
+    context.fillRect(lamp.x - 14, RIM + 14, 10, 1);
+    context.fillRect(lamp.x + 6, RIM + 17, 11, 1);
   }
 }
 
@@ -182,16 +165,15 @@ function poolLetters(
   context: CanvasRenderingContext2D,
   width: number,
   height: number,
-  edge: Point,
   night: boolean,
 ) {
   const columns = GLYPHS.reduce((sum, glyph) => sum + glyph[0].length + 1, -1);
   const cell = Math.max(
     2,
-    Math.floor(((width - edge.x) * (width > height ? 0.76 : 0.85)) / columns),
+    Math.floor(((width - RIM * 2) * (width > height ? 0.76 : 0.85)) / columns),
   );
   const top = Math.round(height * (width > height ? 0.51 : 0.54) - cell * 4.5);
-  let left = Math.round((width + edge.x - columns * cell) / 2);
+  let left = Math.round((width - columns * cell) / 2);
   const paint = context.createLinearGradient(left, top, left + columns * cell, top + cell * 9);
   paint.addColorStop(0, night ? '#9db4be' : '#bbddd0');
   paint.addColorStop(1, night ? '#7894aa' : '#9ac4c9');
@@ -249,7 +231,6 @@ export function PixelPool() {
     const state = pool.current;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const root = document.documentElement;
-    const edge = { x: 12, y: 13 };
     let night = root.classList.contains('dark');
     let lamp: Lamp | null = null;
     let sprite = 35;
@@ -259,6 +240,8 @@ export function PixelPool() {
 
     const draw = () => {
       const { width, height } = water;
+      const waterRight = width - RIM;
+      const waterBottom = height - RIM;
       const x = state.x * width;
       const y = state.y * height;
       const ripples = motion.matches
@@ -277,16 +260,16 @@ export function PixelPool() {
       context.drawImage(floor, 0, 0);
       context.save();
       context.beginPath();
-      context.rect(edge.x + 2, edge.y + 2, width - edge.x - 2, height - edge.y - 2);
+      context.rect(RIM, RIM, waterRight - RIM, waterBottom - RIM);
       context.clip();
 
       for (const wave of ripples) {
         const band = wave.wake ? 4 : 8;
         const reach = wave.radius + band;
-        const left = Math.max(edge.x + 2, Math.floor(wave.x - reach));
-        const right = Math.min(width, Math.ceil(wave.x + reach));
-        const top = Math.max(edge.y + 2, Math.floor(wave.y - reach * 0.59));
-        const bottom = Math.min(height, Math.ceil(wave.y + reach * 0.59));
+        const left = Math.max(RIM, Math.floor(wave.x - reach));
+        const right = Math.min(waterRight, Math.ceil(wave.x + reach));
+        const top = Math.max(RIM, Math.floor(wave.y - reach * 0.59));
+        const bottom = Math.min(waterBottom, Math.ceil(wave.y + reach * 0.59));
         for (let row = top; row < bottom; row += 2) {
           const dy = (row - wave.y) / 0.59;
           for (let column = left; column < right; column += 5) {
@@ -300,8 +283,8 @@ export function PixelPool() {
             if (!shiftX && !shiftY) continue;
             const span = Math.min(5, right - column);
             const rows = Math.min(2, bottom - row);
-            const sampleX = Math.max(edge.x + 2, Math.min(width - span, column - shiftX));
-            const sampleY = Math.max(edge.y + 2, Math.min(height - rows, row - shiftY));
+            const sampleX = Math.max(RIM, Math.min(waterRight - span, column - shiftX));
+            const sampleY = Math.max(RIM, Math.min(waterBottom - rows, row - shiftY));
             context.drawImage(floor, sampleX, sampleY, span, rows, column, row, span, rows);
           }
         }
@@ -354,7 +337,7 @@ export function PixelPool() {
         duck.style.filter = `brightness(${(0.72 + warmth * 0.45).toFixed(2)})`;
         shine.setAttribute('opacity', (0.12 + warmth * 1.1).toFixed(2));
       } else {
-        const light = (x - sunbeam(y, width, height, edge)) / width;
+        const light = (x - sunbeam(y, width, height)) / width;
         shine.setAttribute('opacity', light > 0.08 && light < 0.4 ? (bob ? '0.86' : '1') : '0.32');
       }
       duck.style.width = `${sprite * scaleX}px`;
@@ -366,15 +349,15 @@ export function PixelPool() {
       const { width, height } = water;
       lamp = night
         ? {
-            x: edge.x + Math.round((width - edge.x) * 0.24),
-            y: edge.y + 5,
+            x: RIM + Math.round((width - RIM * 2) * 0.24),
+            y: RIM + 5,
             radius: Math.min(width * 0.55, height * 0.54),
           }
         : null;
       shine.setAttribute('fill', night ? '#f9d39e' : '#f2f2c9');
       if (!night) duck.style.filter = '';
-      poolFloor(tileContext, width, height, edge, lamp);
-      poolLetters(tileContext, width, height, edge, night);
+      poolFloor(tileContext, width, height, lamp);
+      poolLetters(tileContext, width, height, night);
       draw();
     };
 
@@ -382,8 +365,6 @@ export function PixelPool() {
       const pixel = Math.max(1.6, water.clientWidth / 640, water.clientHeight / 400);
       water.width = floor.width = Math.max(1, Math.round(water.clientWidth / pixel));
       water.height = floor.height = Math.max(1, Math.round(water.clientHeight / pixel));
-      edge.x = Math.max(10, Math.round(water.width * 0.037));
-      edge.y = Math.max(12, Math.min(20, Math.round(water.height * 0.071)));
       sprite = Math.min(53, Math.max(37, Math.round(water.width * 0.17)));
       paintFloor();
     };
@@ -395,9 +376,9 @@ export function PixelPool() {
       const { width, height } = water;
       const target = aim && aim.until > state.time ? aim : null;
       const goal = target ?? PATROL[state.waypoint];
-      const margin = sprite * 0.52;
-      const goalX = Math.max(edge.x + margin, Math.min(width - margin, goal.x * width));
-      const goalY = Math.max(edge.y + margin, Math.min(height - margin, goal.y * height));
+      const margin = RIM + sprite * 0.52;
+      const goalX = Math.max(margin, Math.min(width - margin, goal.x * width));
+      const goalY = Math.max(margin, Math.min(height - margin, goal.y * height));
       const dx = goalX - state.x * width;
       const dy = goalY - state.y * height;
       const distance = Math.hypot(dx, dy);
@@ -445,13 +426,16 @@ export function PixelPool() {
       };
     };
 
+    const inWater = ({ x, y }: Point) =>
+      x * water.width >= RIM &&
+      x * water.width < water.width - RIM &&
+      y * water.height >= RIM &&
+      y * water.height < water.height - RIM;
+
     const follow = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') return;
       const target = point(event);
-      aim =
-        target.x * water.width > edge.x && target.y * water.height > edge.y
-          ? { ...target, until: Infinity }
-          : null;
+      aim = inWater(target) ? { ...target, until: Infinity } : null;
     };
 
     const leave = (event: PointerEvent) => {
@@ -460,7 +444,7 @@ export function PixelPool() {
 
     const splash = (event: MouseEvent) => {
       const target = event.detail === 0 ? { x: 0.5, y: 0.54 } : point(event);
-      if (target.x * water.width <= edge.x || target.y * water.height <= edge.y) return;
+      if (!inWater(target)) return;
       const ripple = { ...target, born: state.time, wake: false };
       state.ripples = [...state.ripples.slice(-8), ripple];
       const mouse =
