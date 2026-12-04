@@ -7,21 +7,21 @@ type Point = { x: number; y: number };
 type Ripple = Point & { born: number; wake: boolean };
 
 const GLYPHS = [
-  '01110 11011 11011 11111 11011 11011 11011',
-  '11000 11000 11011 11110 11100 11110 11011',
-  '11 00 11 11 11 11 11',
-  '00000 00000 11011 11110 11000 11000 11000',
-  '00000 00000 01110 00011 01111 11011 01111',
-  '00100 01100 11100 01100 01100 01100 11110',
-  '00000 00000 01111 11000 11000 11000 01111',
-  '00000 00000 01110 11011 11111 11000 01111',
+  '0011100 0110110 1100011 1100011 1100011 1111111 1100011 1100011 1100011',
+  '110000 110000 110000 110011 110110 111100 111100 110110 110011',
+  '110 110 000 110 110 110 110 110 110',
+  '000000 000000 000000 110111 111111 111000 110000 110000 110000',
+  '0000000 0000000 0000000 0111110 0000011 0111111 1100011 1100011 0111111',
+  '001100 011100 111100 001100 001100 001100 001100 001100 111111',
+  '000000 000000 000000 011111 110000 110000 110000 110000 011111',
+  '0000000 0000000 0000000 0111110 1100011 1111111 1100000 1100000 0111110',
 ].map((glyph) => glyph.split(' '));
 
 console.assert(
   GLYPHS.every(
-    (glyph) => glyph.length === 7 && glyph.every((row) => row.length === glyph[0].length),
+    (glyph) => glyph.length === 9 && glyph.every((row) => row.length === glyph[0].length),
   ),
-  'Pool mosaic glyphs must have seven equal-width rows',
+  'Pool wordmark glyphs must have nine equal-width rows',
 );
 
 const PATROL = [
@@ -32,79 +32,163 @@ const PATROL = [
   { x: 0.68, y: 0.32 },
 ];
 
-const WATER = ['#135364', '#165c6f', '#196579', '#1b6e81', '#1d7789'];
-const MOSAIC = ['#a8d7cd', '#b5e0d4', '#9bcbca', '#c5e5d5'];
+function sunbeam(row: number, width: number, height: number, edge: Point) {
+  return edge.x + (row - edge.y) * (width > height ? 1.03 : 0.48) - width * 0.12;
+}
 
 function poolFloor(context: CanvasRenderingContext2D, width: number, height: number, edge: Point) {
   const { x: left, y: top } = edge;
-  const tile = width > height ? 15 : 12;
-  context.fillStyle = '#0c4056';
+  const tile = width > height ? 20 : 17;
+  const depth = context.createLinearGradient(left, top, width * 0.82, height);
+  depth.addColorStop(0, '#368c91');
+  depth.addColorStop(0.48, '#216e82');
+  depth.addColorStop(1, '#163b56');
+  context.fillStyle = depth;
   context.fillRect(0, 0, width, height);
 
-  for (let row = 0; row * tile < height - top; row += 1) {
-    for (let column = 0; column * tile < width - left; column += 1) {
-      const light = 4 - Math.floor((row * 0.65 + column * 0.5) / 5);
-      const fleck = (row * 7 + column * 13) % 17 === 0 ? 1 : 0;
-      context.fillStyle = WATER[Math.max(0, Math.min(4, light + fleck))];
-      context.fillRect(left + column * tile, top + row * tile, tile - 1, tile - 1);
+  for (let row = top; row < height; row += 2) {
+    const light = Math.round(sunbeam(row, width, height, edge));
+    context.globalAlpha = Math.max(0, 0.83 - (row - top) / (height * 0.91));
+    context.fillStyle = '#9de0b22c';
+    context.fillRect(light, row, Math.round(width * 0.47), 2);
+    context.fillStyle = '#d4ecae32';
+    context.fillRect(light + Math.round(width * 0.07), row, Math.round(width * 0.32), 2);
+    context.fillStyle = '#efedac20';
+    context.fillRect(light + Math.round(width * 0.13), row, Math.round(width * 0.17), 2);
+  }
+  context.globalAlpha = 1;
+
+  for (let row = 0; top + row * tile < height; row += 1) {
+    for (let column = 0; left + column * tile < width; column += 1) {
+      const x = left + column * tile;
+      const y = top + row * tile;
+      const grain = (row * 47 + column * 83) % 29;
+      if (grain < 8) {
+        context.fillStyle = grain < 5 ? '#b3e6c80b' : '#10294f12';
+        context.fillRect(x + 1, y + 1, tile - 1, tile - 1);
+      }
+      context.fillStyle = '#103a5228';
+      context.fillRect(x, y, tile, 1);
+      context.fillRect(x, y, 1, tile);
+      if (grain % 3 === 0) {
+        context.fillStyle = '#b6e9ca2c';
+        context.fillRect(x + 3 + (grain % 11), y + tile - 4, grain < 12 ? 2 : 1, 1);
+      }
     }
   }
 
-  const stairs = Math.min(Math.round(width * 0.27), 92);
-  for (let step = 4; step > 0; step -= 1) {
-    context.fillStyle = ['#95c5b8', '#73abb0', '#5094a1', '#347f94'][step - 1];
-    context.fillRect(left, top, stairs + step * 3, step * 5);
-    context.fillStyle = '#c2d9c755';
-    context.fillRect(left, top + step * 5 - 1, stairs + step * 3, 1);
+  for (let patch = 0; patch < 19; patch += 1) {
+    const y = top + Math.round((height - top) * (0.15 + ((patch * 29) % 73) / 100));
+    const x = Math.max(
+      left + 4,
+      Math.round(sunbeam(y, width, height, edge) + width * (0.05 + ((patch * 17) % 37) / 100)),
+    );
+    const length = 6 + ((patch * 11) % 13);
+    context.fillStyle = '#adebd028';
+    context.fillRect(x - 5, y + 5, 7, 1);
+    context.fillRect(x, y + 3, 8, 2);
+    context.fillRect(x + 5, y + 1, length, 2);
+    context.fillRect(x + length + 3, y + 3, 7, 1);
+    if (patch % 3 === 0) {
+      context.fillStyle = '#dcf5c94a';
+      context.fillRect(x + 8, y + 1, length - 4, 1);
+      context.fillRect(x - 1, y + 4, 6, 1);
+    }
   }
 
-  context.fillStyle = '#293c48';
+  context.fillStyle = '#173c5759';
+  context.fillRect(left, top, width - left, 8);
+  context.fillRect(left, top + 8, 8, height - top - 8);
+  context.fillStyle = '#1236522f';
+  context.fillRect(left + 8, top + 8, width - left - 8, 6);
+  context.fillRect(left + 8, top + 14, 6, height - top - 14);
+
+  const stairs = Math.min(Math.round(width * 0.21), 136);
+  for (let step = 4; step > 0; step -= 1) {
+    const tread = stairs - step * 3;
+    const nose = top + step * 7;
+    context.fillStyle = ['#a8cfbc', '#7eb8b1', '#5b999f', '#438796'][step - 1];
+    context.fillRect(left, top, tread, step * 7);
+    context.fillStyle = '#d9edd47a';
+    context.fillRect(left, nose - 3, tread, 1);
+    context.fillStyle = '#224d686e';
+    context.fillRect(left + 2, nose - 1, tread, 2);
+  }
+
+  context.fillStyle = '#244b5e';
   context.fillRect(0, 0, width, top + 2);
   context.fillRect(0, 0, left + 2, height);
-  context.fillStyle = '#e0d9bd';
-  context.fillRect(0, 0, width, top - 3);
-  context.fillRect(0, 0, left - 3, height);
-  context.fillStyle = '#fbefd1';
-  context.fillRect(0, top - 6, width, 2);
-  context.fillRect(left - 6, top - 6, 2, height);
-  context.fillStyle = '#fff4d6';
-  for (let line = left + 8; line < width; line += 19) context.fillRect(line, 0, 1, top - 6);
-  for (let line = top + 8; line < height; line += 19) context.fillRect(0, line, left - 6, 1);
+  context.fillStyle = '#d6c4a1';
+  context.fillRect(0, 0, width, top - 4);
+  context.fillRect(0, 0, left - 4, height);
+  context.fillStyle = '#ebd7b0';
+  context.fillRect(0, 0, width, top - 8);
+  context.fillRect(0, 0, left - 8, height);
+  context.fillStyle = '#fff0ca';
+  context.fillRect(0, top - 8, width, 1);
+  context.fillRect(left - 8, top - 8, 1, height);
+  for (let line = left + 8; line < width; line += 26) {
+    context.fillStyle = '#a6927a65';
+    context.fillRect(line, 0, 1, top - 8);
+    context.fillStyle = '#fff0ca8c';
+    context.fillRect(line + 1, 0, 1, top - 8);
+    context.fillRect(line + 6, 4 + (line % 5), 4, 1);
+  }
+  for (let line = top + 8; line < height; line += 26) {
+    context.fillStyle = '#a6927a65';
+    context.fillRect(0, line, left - 8, 1);
+    context.fillStyle = '#fff0ca8c';
+    context.fillRect(0, line + 1, left - 8, 1);
+  }
 }
 
-function poolLetters(width: number, height: number, edge: Point) {
+function poolLetters(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  edge: Point,
+) {
   const columns = GLYPHS.reduce((sum, glyph) => sum + glyph[0].length + 1, -1);
   const cell = Math.max(
     2,
     Math.floor(((width - edge.x) * (width > height ? 0.76 : 0.85)) / columns),
   );
-  const top = Math.round(height * (width > height ? 0.51 : 0.54) - cell * 3.5);
+  const top = Math.round(height * (width > height ? 0.51 : 0.54) - cell * 4.5);
   let left = Math.round((width + edge.x - columns * cell) / 2);
-  const tiles: (Point & { color: string })[] = [];
+  const paint = context.createLinearGradient(left, top, left + columns * cell, top + cell * 9);
+  paint.addColorStop(0, '#c2e5cf');
+  paint.addColorStop(1, '#9eced0');
+  context.fillStyle = paint;
+  context.beginPath();
   for (const glyph of GLYPHS) {
     glyph.forEach((row, rowIndex) => {
       [...row].forEach((ink, column) => {
         if (ink === '1') {
-          const x = left + column * cell - Math.round((rowIndex - 3) * cell * 0.22);
+          const x = left + column * cell - Math.round((rowIndex - 4) * cell * 0.15);
           const y = top + rowIndex * cell;
-          tiles.push({ x, y, color: MOSAIC[(x * 7 + y * 3) % MOSAIC.length] });
+          context.rect(x, y, cell, cell);
         }
       });
     });
     left += (glyph[0].length + 1) * cell;
   }
-  return { tiles, cell };
+  context.fill();
 }
 
 export function PixelPool() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const swimmer = useRef<SVGSVGElement>(null);
+  const head = useRef<SVGGElement>(null);
+  const wing = useRef<SVGPathElement>(null);
+  const glint = useRef<SVGPathElement>(null);
   const surface = useRef<HTMLButtonElement>(null);
   const pool = useRef({
     x: 0.68,
     y: 0.32,
     facing: 1,
     time: 0,
+    turned: -1,
+    speed: 0,
     waypoint: 0,
     rest: 0,
     lastWake: 0,
@@ -115,21 +199,23 @@ export function PixelPool() {
   useEffect(() => {
     const water = canvas.current;
     const duck = swimmer.current;
+    const face = head.current;
+    const feather = wing.current;
+    const shine = glint.current;
     const input = surface.current;
     const context = water?.getContext('2d');
     const floor = document.createElement('canvas');
     const tileContext = floor.getContext('2d');
-    if (!water || !duck || !input || !context || !tileContext) return;
+    if (!water || !duck || !face || !feather || !shine || !input || !context || !tileContext)
+      return;
 
     const state = pool.current;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const edge = { x: 12, y: 13 };
-    let lettering = poolLetters(160, 200, edge);
     let sprite = 35;
     let aim: (Point & { until: number }) | null = null;
     let frame = 0;
     let last = 0;
-    let speed = 0;
 
     const draw = () => {
       const { width, height } = water;
@@ -154,31 +240,37 @@ export function PixelPool() {
       context.rect(edge.x + 2, edge.y + 2, width - edge.x - 2, height - edge.y - 2);
       context.clip();
 
-      const tileSize = lettering.cell > 3 ? lettering.cell - 1 : lettering.cell;
-      for (const tile of lettering.tiles) {
-        let bend = 0;
-        for (const wave of ripples) {
-          const crest = Math.hypot(tile.x - wave.x, (tile.y - wave.y) / 0.59) - wave.radius;
-          if (Math.abs(crest) < 8)
-            bend += Math.sin(crest * 0.42) * wave.strength * (wave.wake ? 2 : 5);
+      for (const wave of ripples) {
+        const band = wave.wake ? 4 : 8;
+        const reach = wave.radius + band;
+        const left = Math.max(edge.x + 2, Math.floor(wave.x - reach));
+        const right = Math.min(width, Math.ceil(wave.x + reach));
+        const top = Math.max(edge.y + 2, Math.floor(wave.y - reach * 0.59));
+        const bottom = Math.min(height, Math.ceil(wave.y + reach * 0.59));
+        for (let row = top; row < bottom; row += 2) {
+          const dy = (row - wave.y) / 0.59;
+          for (let column = left; column < right; column += 5) {
+            const dx = column + 2 - wave.x;
+            const distance = Math.hypot(dx, dy);
+            const crest = distance - wave.radius;
+            if (Math.abs(crest) >= band) continue;
+            const bend = Math.cos((crest / band) * (Math.PI / 2)) * wave.strength;
+            const shiftX = Math.round((bend * dx * (wave.wake ? 2 : 4)) / Math.max(8, distance));
+            const shiftY = Math.round((bend * dy * (wave.wake ? 1 : 2)) / Math.max(8, distance));
+            if (!shiftX && !shiftY) continue;
+            const span = Math.min(5, right - column);
+            const rows = Math.min(2, bottom - row);
+            const sampleX = Math.max(edge.x + 2, Math.min(width - span, column - shiftX));
+            const sampleY = Math.max(edge.y + 2, Math.min(height - rows, row - shiftY));
+            context.drawImage(floor, sampleX, sampleY, span, rows, column, row, span, rows);
+          }
         }
-        context.fillStyle = tile.color;
-        context.fillRect(tile.x + Math.round(bend), tile.y, tileSize, tileSize);
       }
 
-      context.fillStyle = '#bfeddf22';
-      for (let streak = 0; streak < 9; streak += 1) {
-        const startX = Math.round(width * (0.19 + ((streak * 37) % 61) / 100));
-        const startY = Math.round(height * (0.17 + ((streak * 31) % 72) / 100));
-        context.fillRect(startX, startY, 7 + (streak % 4) * 4, 1);
-        context.fillRect(startX + 5, startY + 1, 9, 1);
-        context.fillRect(startX + 10, startY + 2, 6, 1);
-      }
-
-      context.strokeStyle = '#a1e7de';
+      context.strokeStyle = '#b8e9d5';
       for (const wave of ripples) {
         if (!wave.strength) continue;
-        context.globalAlpha = wave.strength * (wave.wake ? 0.45 : 0.74);
+        context.globalAlpha = wave.strength * (wave.wake ? 0.32 : 0.66);
         context.beginPath();
         context.ellipse(
           Math.round(wave.x),
@@ -186,43 +278,53 @@ export function PixelPool() {
           Math.round(wave.radius),
           Math.round(wave.radius * 0.59),
           0,
-          0,
-          Math.PI * 2,
+          Math.PI * 0.12,
+          Math.PI * 1.91,
         );
         context.stroke();
       }
       context.globalAlpha = 1;
-      context.fillStyle = '#072f477a';
+      context.fillStyle = '#12354e64';
       context.beginPath();
       context.ellipse(
         Math.round(x),
-        Math.round(y + sprite * 0.2),
-        sprite * 0.43,
-        sprite * 0.13,
+        Math.round(y + sprite * 0.22),
+        sprite * 0.45,
+        sprite * 0.11,
         0,
         0,
         Math.PI * 2,
       );
       context.fill();
+      context.strokeStyle = '#a4dfd364';
+      context.beginPath();
+      context.ellipse(x, y + sprite * 0.18, sprite * 0.49, sprite * 0.105, 0, 0.22, 2.9);
+      context.stroke();
       context.restore();
 
       const scaleX = water.clientWidth / width;
       const scaleY = water.clientHeight / height;
-      const bob = motion.matches ? 0 : Math.round(Math.sin(state.time * 6) * 0.75);
+      const stroke = motion.matches ? 0 : Math.floor(state.time * (state.speed > 8 ? 8 : 3)) % 4;
+      const turn = motion.matches ? 1 : Math.min(1, (state.time - state.turned) * 4.5);
+      const bob = stroke === 1 || stroke === 2 ? 1 : 0;
+      face.setAttribute('transform', `translate(${-Math.round(3 * (1 - turn))} ${-bob})`);
+      feather.setAttribute('transform', `translate(${stroke === 2 ? -1 : 0} ${bob})`);
+      const light = (x - sunbeam(y, width, height, edge)) / width;
+      shine.setAttribute('opacity', light > 0.08 && light < 0.4 ? (bob ? '0.86' : '1') : '0.32');
       duck.style.width = `${sprite * scaleX}px`;
       duck.style.visibility = 'visible';
-      duck.style.transform = `translate(${Math.round((x - sprite / 2) * scaleX)}px, ${Math.round((y - sprite * 0.48 + bob) * scaleY)}px) scaleX(${state.facing})`;
+      duck.style.transform = `translate(${Math.round((x - sprite / 2) * scaleX)}px, ${Math.round((y - sprite * 0.48 + bob) * scaleY)}px) scaleX(${state.facing * (0.86 + turn * 0.14)})`;
     };
 
     const resize = () => {
-      const pixel = Math.max(2, water.clientWidth / 480, water.clientHeight / 340);
+      const pixel = Math.max(1.6, water.clientWidth / 640, water.clientHeight / 400);
       water.width = floor.width = Math.max(1, Math.round(water.clientWidth / pixel));
       water.height = floor.height = Math.max(1, Math.round(water.clientHeight / pixel));
       edge.x = Math.max(10, Math.round(water.width * 0.037));
       edge.y = Math.max(12, Math.min(20, Math.round(water.height * 0.071)));
-      sprite = Math.min(47, Math.max(32, Math.round(water.width * 0.17)));
-      lettering = poolLetters(water.width, water.height, edge);
+      sprite = Math.min(53, Math.max(37, Math.round(water.width * 0.17)));
       poolFloor(tileContext, water.width, water.height, edge);
+      poolLetters(tileContext, water.width, water.height, edge);
       draw();
     };
 
@@ -245,17 +347,20 @@ export function PixelPool() {
         state.waypoint = (state.waypoint + 1) % PATROL.length;
         state.rest = state.time + 0.55;
       }
-      if (remaining > 1 && Math.abs(dx) > 3) state.facing = dx > 0 ? 1 : -1;
+      if (remaining > 1 && Math.abs(dx) > 3 && dx * state.facing < 0) {
+        state.facing *= -1;
+        state.turned = state.time;
+      }
       const pace =
         target || state.time >= state.rest
-          ? Math.min(target ? 72 : 26, Math.max(0, remaining) * 2.7)
+          ? Math.min(target ? 85 : 29, Math.max(0, remaining) * 2.7)
           : 0;
-      speed += (pace - speed) * Math.min(step * 4.4, 1);
-      const travel = Math.min(Math.max(0, remaining), step * speed);
+      state.speed += (pace - state.speed) * Math.min(step * 4.4, 1);
+      const travel = Math.min(Math.max(0, remaining), step * state.speed);
       if (travel > 0 && distance > 0) {
         state.x += ((dx / distance) * travel) / width;
         state.y += ((dy / distance) * travel) / height;
-        if (speed > 9 && state.time - state.lastWake > 0.2) {
+        if (state.speed > 9 && state.time - state.lastWake > 0.2) {
           state.lastWake = state.time;
           state.ripples.push({
             x: state.x - ((dx / distance) * sprite * 0.33) / width,
@@ -342,34 +447,52 @@ export function PixelPool() {
         />
         <svg
           ref={swimmer}
-          viewBox="0 0 48 36"
+          viewBox="0 0 64 48"
           shapeRendering="crispEdges"
           aria-hidden="true"
           className="pointer-events-none invisible absolute top-0 left-0 w-0"
         >
           <path
-            fill="#19485e"
-            d="M0 23h4v-2h4v-2h5V9h2V6h4V4h5V0h2v4h3V1h2v4h5v2h4v3h3v10h3v2h2v5h-2v3h-5v2h-7v2H15v-1H9v-2H5v-3H2v-2H0z"
-          />
-          <path fill="#4a97b4" d="M3 24h5v-2h8v-3h22v3h5v6h-5v3h-6v2H16v-1H9v-2H6v-2H4v-2H3z" />
-          <path fill="#74c6d4" d="M7 24h7v-3h21v3h3v4h-5v2h-4v1H13v-1H9v-2H6v-2h1z" />
-          <path fill="#60b0ce" d="M15 10h2V7h4V5h13v2h4v2h3v4h1v8h-2v4h-4v2H19v-2h-3v-3h-2v-9h1z" />
-          <path fill="#92d7e4" d="M17 11h2V8h4V6h10v2h4v2h3v4h-2v3H18v3h-2v-6h1z" />
-          <path fill="#c4edf0" d="M20 10h3V8h8v1h-7v2h-4z" />
-          <path
-            fill="#28617c"
-            d="M17 13h2v-2h6v1h2v3h1v5h-2v2h-7v-1h-2v-2h-1v-5h1zm15-3h6v1h2v3h1v5h-2v2h-7v-2h-2v-6h2z"
+            fill="#20495e"
+            d="M2 28h4v2h5v-2h7v-2h24v2h10v3h6v4h2v5h-4v2h-5v2H39v2H21v-1H12v-2H7v-3H4v-4H2z"
           />
           <path
-            fill="#fff3dc"
-            d="M18 14h2v-2h5v2h2v5h-2v2h-5v-1h-2zm14-2h2v-1h4v2h2v5h-1v2h-6v-1h-1z"
+            fill="#5599b2"
+            d="M5 31h5v2h5v-3h9v-2h18v2h10v4h4v5h-4v2H39v2H22v-1H13v-2H8v-3H5z"
           />
-          <path fill="#20394d" d="M23 16h2v2h-2zm14-1h2v2h-2z" />
-          <path fill="#775043" d="M28 20h4v-2h7v1h5v2h3v5h-1v2h-3v2H29v-2h-3v-3h1v-3h1z" />
-          <path fill="#efbf58" d="M28 22h4v-2h8v1h4v1h2v4h-2v2H30v-1h-2z" />
-          <path fill="#ffe990" d="M32 21h8v1h4v2H30v-2h2z" />
-          <path fill="#ab6947" d="M31 26h4v-1h9v1h-8v1h-5zM35 22h1v1h-1zm5 0h1v1h-1z" />
-          <path fill="#4a98b4" d="M12 25h3v1h5v2h-3v1h-4v-1h-2v-2h1z" />
+          <path fill="#85c8ce" d="M8 34h7v-2h7v-2h15v4h-4v4h-5v2H17v-1h-5v-2H8z" />
+          <path ref={wing} fill="#59a8bd" d="M13 34h5v1h9v2h-4v2h-7v-1h-4v-2h1zm5 7h8v1h-8z" />
+          <g ref={head}>
+            <path
+              fill="#20495e"
+              d="M17 20h2v-6h3v-4h4V7h6V3h2v3h4V2h2v4h3v2h6v3h3v4h3v5h2v10h-3v5h-5v4H31v-2h-6v-3h-5v-5h-2z"
+            />
+            <path
+              fill="#6fb3c9"
+              d="M20 21h2v-6h3v-4h5V8h13v2h5v3h3v4h3v5h1v7h-3v4h-5v4H33v-2h-7v-3h-4v-4h-2z"
+            />
+            <path fill="#9cd5d9" d="M24 16h3v-4h6v-2h10v2h5v3h3v4h-4v-2h-9v3h-8v4h-7v-5h1z" />
+            <path ref={glint} fill="#f2f2c9" d="M28 14h5v-2h9v1h-7v2h-5v2h-2z" />
+            <path fill="#5594ad" d="M23 25h2v4h4v3h6v3h-5v-1h-4v-3h-3zm5-8h8v1h-8z" />
+            <path
+              fill="#315c75"
+              d="M26 21h2v-3h9v2h3v8h-2v3H28v-2h-3v-6h1zm18-3h2v-2h6v3h3v7h-2v3h-8v-2h-2v-7h1z"
+            />
+            <path
+              fill="#fff3d8"
+              d="M27 22h2v-2h7v2h2v6h-2v1h-7v-2h-2zm18-1h2v-3h5v3h1v5h-2v1h-5v-2h-1z"
+            />
+            <path fill="#20384f" d="M33 24h3v4h-3zm17-2h2v4h-2z" />
+            <path fill="#fffdf0" d="M33 24h1v1h-1zm17-2h1v1h-1z" />
+            <path
+              fill="#704e48"
+              d="M37 30h4v-3h7v-2h7v2h4v2h3v3h2v5h-2v2h-4v2H45v-1h-6v-2h-3v-3h-1v-3h2z"
+            />
+            <path fill="#efbb63" d="M38 32h5v-3h6v-2h5v2h5v2h3v5h-3v2H46v-1h-7v-2h-2v-2h1z" />
+            <path fill="#ffdd8e" d="M43 31h6v-2h5v1h4v1h2v2H41v-1h2z" />
+            <path fill="#a1684d" d="M43 35h8v-1h9v1h-8v1h-9zm5-4h2v1h-2zm7-1h1v1h-1z" />
+          </g>
+          <path fill="#9ed2ca" opacity="0.65" d="M9 41h6v1h6v1h11v1H20v-1h-6v-1H9zm28 3h8v1h-8z" />
         </svg>
         <button
           ref={surface}
