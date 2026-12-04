@@ -4,6 +4,7 @@ import { Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 type Point = { x: number; y: number };
+type Lamp = Point & { radius: number };
 type Ripple = Point & { born: number; wake: boolean };
 
 const GLYPHS = [
@@ -36,27 +37,43 @@ function sunbeam(row: number, width: number, height: number, edge: Point) {
   return edge.x + (row - edge.y) * (width > height ? 1.03 : 0.48) - width * 0.12;
 }
 
-function poolFloor(context: CanvasRenderingContext2D, width: number, height: number, edge: Point) {
+function poolFloor(
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  edge: Point,
+  lamp: Lamp | null,
+) {
   const { x: left, y: top } = edge;
   const tile = width > height ? 20 : 17;
   const depth = context.createLinearGradient(left, top, width * 0.82, height);
-  depth.addColorStop(0, '#368c91');
-  depth.addColorStop(0.48, '#216e82');
-  depth.addColorStop(1, '#163b56');
+  depth.addColorStop(0, lamp ? '#294154' : '#509c9f');
+  depth.addColorStop(0.48, lamp ? '#1d344b' : '#327f8e');
+  depth.addColorStop(1, lamp ? '#142438' : '#215167');
   context.fillStyle = depth;
   context.fillRect(0, 0, width, height);
 
-  for (let row = top; row < height; row += 2) {
-    const light = Math.round(sunbeam(row, width, height, edge));
-    context.globalAlpha = Math.max(0, 0.83 - (row - top) / (height * 0.91));
-    context.fillStyle = '#9de0b22c';
-    context.fillRect(light, row, Math.round(width * 0.47), 2);
-    context.fillStyle = '#d4ecae32';
-    context.fillRect(light + Math.round(width * 0.07), row, Math.round(width * 0.32), 2);
-    context.fillStyle = '#efedac20';
-    context.fillRect(light + Math.round(width * 0.13), row, Math.round(width * 0.17), 2);
+  if (lamp) {
+    const glow = context.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, lamp.radius);
+    glow.addColorStop(0, '#f6bf85c4');
+    glow.addColorStop(0.18, '#d7af817a');
+    glow.addColorStop(0.55, '#ac9b6c3a');
+    glow.addColorStop(1, '#ac9b6c00');
+    context.fillStyle = glow;
+    context.fillRect(left, top, width - left, height - top);
+  } else {
+    for (let row = top; row < height; row += 2) {
+      const light = Math.round(sunbeam(row, width, height, edge));
+      context.globalAlpha = Math.max(0, 0.59 - (row - top) / (height * 1.32));
+      context.fillStyle = '#9de0b22c';
+      context.fillRect(light, row, Math.round(width * 0.47), 2);
+      context.fillStyle = '#d4ecae32';
+      context.fillRect(light + Math.round(width * 0.07), row, Math.round(width * 0.32), 2);
+      context.fillStyle = '#efedac20';
+      context.fillRect(light + Math.round(width * 0.13), row, Math.round(width * 0.17), 2);
+    }
+    context.globalAlpha = 1;
   }
-  context.globalAlpha = 1;
 
   for (let row = 0; top + row * tile < height; row += 1) {
     for (let column = 0; left + column * tile < width; column += 1) {
@@ -71,7 +88,7 @@ function poolFloor(context: CanvasRenderingContext2D, width: number, height: num
       context.fillRect(x, y, tile, 1);
       context.fillRect(x, y, 1, tile);
       if (grain % 3 === 0) {
-        context.fillStyle = '#b6e9ca2c';
+        context.fillStyle = lamp ? '#a4b9d81c' : '#b6e9ca2c';
         context.fillRect(x + 3 + (grain % 11), y + tile - 4, grain < 12 ? 2 : 1, 1);
       }
     }
@@ -79,18 +96,21 @@ function poolFloor(context: CanvasRenderingContext2D, width: number, height: num
 
   for (let patch = 0; patch < 19; patch += 1) {
     const y = top + Math.round((height - top) * (0.15 + ((patch * 29) % 73) / 100));
-    const x = Math.max(
-      left + 4,
-      Math.round(sunbeam(y, width, height, edge) + width * (0.05 + ((patch * 17) % 37) / 100)),
-    );
+    const x = lamp
+      ? left + 5 + Math.round((width - left) * (((patch * 17) % 86) / 100))
+      : Math.max(
+          left + 4,
+          Math.round(sunbeam(y, width, height, edge) + width * (0.05 + ((patch * 17) % 37) / 100)),
+        );
+    const nearLamp = lamp && Math.hypot(x - lamp.x, y - lamp.y) < lamp.radius * 0.72;
     const length = 6 + ((patch * 11) % 13);
-    context.fillStyle = '#adebd028';
+    context.fillStyle = lamp ? (nearLamp ? '#f1ce9242' : '#7baac21a') : '#adebd028';
     context.fillRect(x - 5, y + 5, 7, 1);
     context.fillRect(x, y + 3, 8, 2);
     context.fillRect(x + 5, y + 1, length, 2);
     context.fillRect(x + length + 3, y + 3, 7, 1);
     if (patch % 3 === 0) {
-      context.fillStyle = '#dcf5c94a';
+      context.fillStyle = lamp ? (nearLamp ? '#ffdba25c' : '#a6c8da23') : '#dcf5c94a';
       context.fillRect(x + 8, y + 1, length - 4, 1);
       context.fillRect(x - 1, y + 4, 6, 1);
     }
@@ -104,41 +124,57 @@ function poolFloor(context: CanvasRenderingContext2D, width: number, height: num
   context.fillRect(left + 8, top + 14, 6, height - top - 14);
 
   const stairs = Math.min(Math.round(width * 0.21), 136);
+  const treads = lamp
+    ? ['#747468', '#596567', '#465b64', '#3c515d']
+    : ['#add1c1', '#87bdb8', '#69a6ab', '#54929f'];
   for (let step = 4; step > 0; step -= 1) {
     const tread = stairs - step * 3;
     const nose = top + step * 7;
-    context.fillStyle = ['#a8cfbc', '#7eb8b1', '#5b999f', '#438796'][step - 1];
+    context.fillStyle = treads[step - 1];
     context.fillRect(left, top, tread, step * 7);
-    context.fillStyle = '#d9edd47a';
+    context.fillStyle = lamp ? '#d7bd8f66' : '#d9edd47a';
     context.fillRect(left, nose - 3, tread, 1);
     context.fillStyle = '#224d686e';
     context.fillRect(left + 2, nose - 1, tread, 2);
   }
 
-  context.fillStyle = '#244b5e';
+  context.fillStyle = lamp ? '#1a2635' : '#809da2';
   context.fillRect(0, 0, width, top + 2);
   context.fillRect(0, 0, left + 2, height);
-  context.fillStyle = '#d6c4a1';
+  context.fillStyle = lamp ? '#293344' : '#ddd5c7';
   context.fillRect(0, 0, width, top - 4);
   context.fillRect(0, 0, left - 4, height);
-  context.fillStyle = '#ebd7b0';
+  context.fillStyle = lamp ? '#222a39' : '#f4efe6';
   context.fillRect(0, 0, width, top - 8);
   context.fillRect(0, 0, left - 8, height);
-  context.fillStyle = '#fff0ca';
+  context.fillStyle = lamp ? '#3d4858' : '#fffcf5';
   context.fillRect(0, top - 8, width, 1);
   context.fillRect(left - 8, top - 8, 1, height);
   for (let line = left + 8; line < width; line += 26) {
-    context.fillStyle = '#a6927a65';
+    context.fillStyle = lamp ? '#11182775' : '#ad9d8850';
     context.fillRect(line, 0, 1, top - 8);
-    context.fillStyle = '#fff0ca8c';
+    context.fillStyle = lamp ? '#66738946' : '#fffdf78c';
     context.fillRect(line + 1, 0, 1, top - 8);
     context.fillRect(line + 6, 4 + (line % 5), 4, 1);
   }
   for (let line = top + 8; line < height; line += 26) {
-    context.fillStyle = '#a6927a65';
+    context.fillStyle = lamp ? '#11182775' : '#ad9d8850';
     context.fillRect(0, line, left - 8, 1);
-    context.fillStyle = '#fff0ca8c';
+    context.fillStyle = lamp ? '#66738946' : '#fffdf78c';
     context.fillRect(0, line + 1, left - 8, 1);
+  }
+
+  if (lamp) {
+    context.fillStyle = '#172232';
+    context.fillRect(lamp.x - 9, top, 18, 7);
+    context.fillStyle = '#ad785b';
+    context.fillRect(lamp.x - 7, top + 2, 14, 4);
+    context.fillStyle = '#ffe3aa';
+    context.fillRect(lamp.x - 5, top + 3, 10, 2);
+    context.fillStyle = '#f7c28c48';
+    context.fillRect(lamp.x - 9, top + 10, 18, 1);
+    context.fillRect(lamp.x - 14, top + 14, 10, 1);
+    context.fillRect(lamp.x + 6, top + 17, 11, 1);
   }
 }
 
@@ -147,6 +183,7 @@ function poolLetters(
   width: number,
   height: number,
   edge: Point,
+  night: boolean,
 ) {
   const columns = GLYPHS.reduce((sum, glyph) => sum + glyph[0].length + 1, -1);
   const cell = Math.max(
@@ -156,8 +193,8 @@ function poolLetters(
   const top = Math.round(height * (width > height ? 0.51 : 0.54) - cell * 4.5);
   let left = Math.round((width + edge.x - columns * cell) / 2);
   const paint = context.createLinearGradient(left, top, left + columns * cell, top + cell * 9);
-  paint.addColorStop(0, '#c2e5cf');
-  paint.addColorStop(1, '#9eced0');
+  paint.addColorStop(0, night ? '#9db4be' : '#bbddd0');
+  paint.addColorStop(1, night ? '#7894aa' : '#9ac4c9');
   context.fillStyle = paint;
   context.beginPath();
   for (const glyph of GLYPHS) {
@@ -211,7 +248,10 @@ export function PixelPool() {
 
     const state = pool.current;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const root = document.documentElement;
     const edge = { x: 12, y: 13 };
+    let night = root.classList.contains('dark');
+    let lamp: Lamp | null = null;
     let sprite = 35;
     let aim: (Point & { until: number }) | null = null;
     let frame = 0;
@@ -267,7 +307,7 @@ export function PixelPool() {
         }
       }
 
-      context.strokeStyle = '#b8e9d5';
+      context.strokeStyle = night ? '#a8c1da' : '#b8e9d5';
       for (const wave of ripples) {
         if (!wave.strength) continue;
         context.globalAlpha = wave.strength * (wave.wake ? 0.32 : 0.66);
@@ -296,7 +336,7 @@ export function PixelPool() {
         Math.PI * 2,
       );
       context.fill();
-      context.strokeStyle = '#a4dfd364';
+      context.strokeStyle = night ? '#a8bfd554' : '#a4dfd364';
       context.beginPath();
       context.ellipse(x, y + sprite * 0.18, sprite * 0.49, sprite * 0.105, 0, 0.22, 2.9);
       context.stroke();
@@ -309,11 +349,33 @@ export function PixelPool() {
       const bob = stroke === 1 || stroke === 2 ? 1 : 0;
       face.setAttribute('transform', `translate(${-Math.round(3 * (1 - turn))} ${-bob})`);
       feather.setAttribute('transform', `translate(${stroke === 2 ? -1 : 0} ${bob})`);
-      const light = (x - sunbeam(y, width, height, edge)) / width;
-      shine.setAttribute('opacity', light > 0.08 && light < 0.4 ? (bob ? '0.86' : '1') : '0.32');
+      if (lamp) {
+        const warmth = Math.max(0, 1 - Math.hypot(x - lamp.x, y - lamp.y) / lamp.radius);
+        duck.style.filter = `brightness(${(0.72 + warmth * 0.45).toFixed(2)})`;
+        shine.setAttribute('opacity', (0.12 + warmth * 1.1).toFixed(2));
+      } else {
+        const light = (x - sunbeam(y, width, height, edge)) / width;
+        shine.setAttribute('opacity', light > 0.08 && light < 0.4 ? (bob ? '0.86' : '1') : '0.32');
+      }
       duck.style.width = `${sprite * scaleX}px`;
       duck.style.visibility = 'visible';
       duck.style.transform = `translate(${Math.round((x - sprite / 2) * scaleX)}px, ${Math.round((y - sprite * 0.48 + bob) * scaleY)}px) scaleX(${state.facing * (0.86 + turn * 0.14)})`;
+    };
+
+    const paintFloor = () => {
+      const { width, height } = water;
+      lamp = night
+        ? {
+            x: edge.x + Math.round((width - edge.x) * 0.24),
+            y: edge.y + 5,
+            radius: Math.min(width * 0.55, height * 0.54),
+          }
+        : null;
+      shine.setAttribute('fill', night ? '#f9d39e' : '#f2f2c9');
+      if (!night) duck.style.filter = '';
+      poolFloor(tileContext, width, height, edge, lamp);
+      poolLetters(tileContext, width, height, edge, night);
+      draw();
     };
 
     const resize = () => {
@@ -323,9 +385,7 @@ export function PixelPool() {
       edge.x = Math.max(10, Math.round(water.width * 0.037));
       edge.y = Math.max(12, Math.min(20, Math.round(water.height * 0.071)));
       sprite = Math.min(53, Math.max(37, Math.round(water.width * 0.17)));
-      poolFloor(tileContext, water.width, water.height, edge);
-      poolLetters(tileContext, water.width, water.height, edge);
-      draw();
+      paintFloor();
     };
 
     const tick = (now: number) => {
@@ -418,6 +478,13 @@ export function PixelPool() {
 
     const observer = new ResizeObserver(resize);
     observer.observe(water);
+    const themeObserver = new MutationObserver(() => {
+      const nextNight = root.classList.contains('dark');
+      if (nextNight === night) return;
+      night = nextNight;
+      paintFloor();
+    });
+    themeObserver.observe(root, { attributes: true, attributeFilter: ['class'] });
     resize();
     sync();
     motion.addEventListener('change', sync);
@@ -427,6 +494,7 @@ export function PixelPool() {
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      themeObserver.disconnect();
       motion.removeEventListener('change', sync);
       input.removeEventListener('pointermove', follow);
       input.removeEventListener('pointerleave', leave);
@@ -436,7 +504,7 @@ export function PixelPool() {
 
   return (
     <>
-      <div className="relative isolate h-[76svh] min-h-[24rem] w-full overflow-hidden bg-[#135364]">
+      <div className="relative isolate h-[76svh] min-h-[24rem] w-full overflow-hidden bg-[#327f8e] dark:bg-[#1d344b]">
         <h1 className="absolute inset-0 grid place-items-center font-mono text-[clamp(2rem,8vw,7rem)] font-bold tracking-tight text-[#b5e0d4]">
           Akira1ce
         </h1>
